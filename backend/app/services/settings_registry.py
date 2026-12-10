@@ -125,6 +125,11 @@ REGISTRY: dict[str, Spec] = {
         "Output-token budget of one answer (reasoning models spend it thinking).",
         unit="tokens",
     ),
+    "guardrails_enabled": _s(
+        "LLM",
+        "Chat guardrails: neutralise injected instructions in retrieved passages, flag them in the question, and "
+        "replace answers that leak the system prompt or a credential. The hardened system prompt stays on either way.",
+    ),
     "llm_price_input_per_mtok": _s(
         "LLM",
         "USD per million input tokens, when the provider does not report cost.",

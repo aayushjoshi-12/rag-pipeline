@@ -27,13 +27,27 @@ from app.schema.chat import ChatRequest, ChatResponse, ChunkRef, SourceOut
 from app.services import observability
 from app.services.auth.permissions import Permission
 from app.services.embeddings import Embedder
+from app.services.guardrails import Guard, secret_values
 from app.services.llm import LLM, LLMError, LLMRequestError
-from app.services.qa import Answer, answer_question, prepare_stream, stream_answer
+from app.services.qa import SYSTEM_PROMPT, Answer, answer_question, prepare_stream, stream_answer
 from app.services.retriever import ChunkResult
 from app.services.vectorstore import VectorStore
 
 logger = structlog.get_logger(__name__)
 router = APIRouter()
+
+
+def _guard(cfg: Settings) -> Guard | None:
+    """The per-request guard (``None`` when the admin switched guardrails off)."""
+    return Guard(SYSTEM_PROMPT, secret_values(cfg)) if cfg.guardrails_enabled else None
+
+
+def _guard_meta(guard: Guard | None) -> dict[str, Any]:
+    """Trace-meta fragment; empty unless the guard found something (ordinary traces are unchanged)."""
+    found = guard.trace_meta() if guard is not None else {}
+    if found:
+        logger.warning("guardrail_triggered", **found)
+    return {"guardrails": found} if found else {}
 
 
 @router.post("/chat", response_model=ChatResponse, summary="Ask a question (retrieval-augmented answer with sources)")
@@ -52,8 +66,9 @@ async def chat(
         cfg, request, top_k=req.top_k, mode=req.mode, fusion=req.fusion, cache=req.cache
     )
     neighbors = cfg.retrieval_neighbors if req.neighbors is None else req.neighbors
+    guard = _guard(cfg)
     try:
-        out = await _chat(req, rt, neighbors, session, embedder, store, llm)
+        out = await _chat(req, rt, neighbors, session, embedder, store, llm, guard)
         response.headers.update(rt.call.header("answer"))
         return out
     except Exception as exc:
@@ -72,6 +87,7 @@ async def chat(
                 document_ids=req.document_ids,
                 layer="answer",
                 lead={"cited_document_ids": rt.cited},
+                mid=_guard_meta(guard),
             ),
         )
 
@@ -84,6 +100,7 @@ async def _chat(
     embedder: Embedder,
     store: VectorStore,
     llm: LLM | None,
+    guard: Guard | None,
 ) -> ChatResponse:
     with (
         log_context(chat_id=uuid.uuid4().hex, question_chars=len(req.question)),
@@ -109,7 +126,9 @@ async def _chat(
 
         try:
             with observability.span("chat.answer", sources=len(chunks)):
-                result = await answer_question(req.question, chunks, llm, cache=rt.call)
+                result = await answer_question(
+                    req.question, chunks, llm, cache=rt.call, guard=guard
+                )
         except LLMError as exc:
             rt.keep_usage(exc)
             logger.warning(
@@ -128,6 +147,7 @@ async def _chat(
             cache=rt.call.result("answer"),
             answer=result.answer,
             sources=[_source_out(c) for c in result.sources],
+            guardrail=result.guardrail,
         )
 
 
@@ -182,6 +202,7 @@ async def chat_stream(
     )
     neighbors = cfg.retrieval_neighbors if req.neighbors is None else req.neighbors
     call = rt.call
+    guard = _guard(cfg)
 
     async def record() -> uuid.UUID | None:
         return await rt.record(
@@ -200,6 +221,7 @@ async def chat_stream(
                     "streamed": True,
                     "ttft_ms": rt.ttft_ms,
                     **({"cancelled": True} if rt.cancelled else {}),
+                    **_guard_meta(guard),
                 },
             ),
         )
@@ -221,7 +243,9 @@ async def chat_stream(
                 session=session,
                 span_prefix="chat",
             )
-            prep = await prepare_stream(req.question, retrieval.passages, llm, cache=call)
+            prep = await prepare_stream(
+                req.question, retrieval.passages, llm, cache=call, guard=guard
+            )
     except LLMError as exc:
         logger.warning("llm_unavailable", error=str(exc))
         err = llm_http_error(exc)
@@ -292,6 +316,7 @@ async def chat_stream(
                     "cost_usd": result.cost_usd,
                     "cache": call.result("answer"),
                     "trace_id": str(trace_id) if trace_id else None,
+                    **({"guardrail": result.guardrail} if result.guardrail else {}),
                 },
             )
         except (asyncio.CancelledError, GeneratorExit):

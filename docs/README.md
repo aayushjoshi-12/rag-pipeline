@@ -10,7 +10,7 @@
 | [deployment.md](deployment.md) | Source vs published images, tags, upgrading, Kubernetes overview and image overrides, release checklist | yes |
 | [../CHANGELOG.md](../CHANGELOG.md) | Release notes (Keep a Changelog) | yes |
 | [kubernetes-local.md](kubernetes-local.md) | Running the manifests on kind | yes |
-| [adr/](adr/) | Decisions and rejected alternatives: stack, parsing, chunking, cache, `/v1` contract, SSE streaming, API keys, runtime settings (0001-0008) | append-only |
+| [adr/](adr/) | Decisions and rejected alternatives: stack, parsing, chunking, cache, `/v1` contract, SSE streaming, API keys, runtime settings, chat guardrails (0001-0009) | append-only |
 | [design/incremental-document-update.md](design/incremental-document-update.md) | Design record behind ADR-0003 (content-defined chunking); shipped | no (historical) |
 | [design/evals-brainstorm.md](design/evals-brainstorm.md) | Ideas only for an evals framework; nothing is built | yes (when that work starts) |
 | [images/](images/) | Screenshots used by the README and the social preview image | no (captured from a running dashboard) |

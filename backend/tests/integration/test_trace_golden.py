@@ -120,7 +120,7 @@ async def test_chat_ok_cache_off(g: dict[str, Any]) -> None:
         "x-cache": "off",
         "x-cache-layers": "answer=off",
     }
-    assert sorted(r.json()) == ["answer", "cache", "sources"] and r.json()["cache"] == "off"
+    assert sorted(r.json()) == ["answer", "cache", "guardrail", "sources"] and r.json()["cache"] == "off"
     assert snap(await _row(g["session"], "chat")) == chat_row(
         meta={"cited_document_ids": [str(g["doc"])]}
     )

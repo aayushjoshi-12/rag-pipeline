@@ -7,6 +7,7 @@ breaking changes (they will be listed under "Changed" or "Removed").
 ## [Unreleased]
 
 ### Added
+- **Chat guardrails** ([ADR-0009](docs/adr/0009-chat-guardrails.md)): hardened system prompt and delimited context, neutralising of injected instructions in retrieved passages, hidden-character stripping, injection flags on the question, and an output check that replaces answers leaking the system prompt or a credential. New `GUARDRAILS_ENABLED` setting (default on, live in Admin > Settings), `guardrail` field on `POST /chat` and the stream `done` event, `meta.guardrails` in traces.
 - Release automation: `.github/workflows/release.yml` builds multi-arch (amd64 + arm64) backend and frontend images on a
   `vX.Y.Z` tag, scans them with Trivy, publishes them to GHCR with provenance, SBOM and a signed attestation, and creates
   the GitHub Release.
@@ -15,6 +16,7 @@ breaking changes (they will be listed under "Changed" or "Removed").
 - `docs/deployment.md`: source vs published images, tags, upgrading, Kubernetes image overrides, release checklist.
 
 ### Changed
+- The chat system prompt and the user-turn layout changed (`<context>` / `<passage>` / `<question>` blocks, `PROMPT_VERSION` 2), so cached answers from before are not reused.
 - **PDF library: pypdfium2 replaces PyMuPDF.** PyMuPDF is AGPL-3.0, which does not fit an MIT project and its images. Page count,
   native text and page renders (for OCR and vision) now use pypdfium2 (Apache-2.0 / BSD-3). Retrieval results and incremental-update chunk
   reuse on the real test documents are unchanged; the backend image is about 100 MB smaller. A unit test fails if PyMuPDF returns.

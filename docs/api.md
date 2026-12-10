@@ -477,6 +477,7 @@ Pass the passages to your own LLM, or just use the ids: `include_text=false` ret
 
 Additive, with one nullability change:
 
+- `POST /chat` responses gained `guardrail` (`null` normally; a reason string when the output guard replaced the answer, see [ADR-0009](adr/0009-chat-guardrails.md)).
 - Every `sources[]` item gained `rank` (1-based among hits, `null` for context chunks) and `context_for`
   (`{document_id, chunk_index}` of the hit a context chunk accompanies, `null` for hits).
 - **`score` is now `null` for context chunks** (`is_hit: false`), as are their `semantic_rank` /
@@ -637,7 +638,7 @@ client disconnects.
 |---|---|---|
 | `sources` | `{"sources": [SourceOut...], "cache": "hit\|miss\|bypass\|off"}` | First event, as soon as retrieval is done. `sources[]` has exactly the shape of `/chat` `sources` (citation `[n]` = position `n`). |
 | `token` | `{"text": "<delta>"}` | Append to the answer. A cache hit is replayed as ~32-character `token` events (no artificial delay); "no relevant documents" is also sent as `token`s. |
-| `done` | `{"answer", "usage": {"prompt_tokens", "completion_tokens"}, "cost_usd", "cache", "trace_id"}` | `answer` is the final, trimmed text (prefer it over your concatenation). `usage` and `cost_usd` follow `/traces` semantics: `cost_usd` is `null` when unknown (never `0` for "unknown"); a cache hit reports `0`/`0`/`0.0`. `trace_id` is the `GET /traces/{id}` row. |
+| `done` | `{"answer", "usage": {"prompt_tokens", "completion_tokens"}, "cost_usd", "cache", "trace_id", "guardrail"?}` | `answer` is the final, trimmed text (prefer it over your concatenation). `usage` and `cost_usd` follow `/traces` semantics: `cost_usd` is `null` when unknown (never `0` for "unknown"); a cache hit reports `0`/`0`/`0.0`. `trace_id` is the `GET /traces/{id}` row. `guardrail` is present only when the output guard replaced the answer (reason string, see [ADR-0009](adr/0009-chat-guardrails.md)): `answer` is then the fixed safe reply even if `token` events already showed other text, so render `answer`. |
 | `error` | `{"status": 502\|503\|500, "detail", "trace_id"}` | The LLM failed after the stream opened (provider timeout/5xx/rate limit = `503`, rejected request = `502`, anything unexpected = `500` with a generic `detail`). Tokens already sent may be a partial answer: discard or label it. |
 
 ```

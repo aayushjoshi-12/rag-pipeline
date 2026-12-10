@@ -147,9 +147,9 @@ def test_factory_requires_key_and_builds(provider: str, kw: str) -> None:
 
 def test_prompt_numbers_sources_and_includes_question() -> None:
     p = build_user_prompt("What?", [_chunk("first", 0), _chunk("second", 3)])
-    assert "[1] (source: f.pdf, chunk 0)\nfirst" in p
-    assert "[2] (source: f.pdf, chunk 3)\nsecond" in p
-    assert p.rstrip().endswith("Answer:") and "Question: What?" in p
+    assert '<passage 1 source="f.pdf" chunk=0>\nfirst\n</passage>' in p
+    assert '<passage 2 source="f.pdf" chunk=3>\nsecond\n</passage>' in p
+    assert p.rstrip().endswith("Answer:") and "<question>\nWhat?\n</question>" in p
     assert "ONLY" in SYSTEM_PROMPT
 
 

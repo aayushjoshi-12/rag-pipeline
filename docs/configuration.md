@@ -382,6 +382,12 @@ Each chat trace stores `cost_usd` (USD). **Unknown is `NULL`, never 0**: the das
 - `GET /usage/credits` (needs `traces:read`) reads the OpenRouter key balance (`GET /key`) server-side, caches it 60 s, and returns `available: false` with a reason for other providers, a missing key or an unreachable endpoint. The API key is never returned.
 - `GET /usage/insights?days=&kind=` returns the aggregates behind the Usage tabs (cost by model, latency histogram, error reasons, weekday/hour heatmap, no-hit rate, hits per query, most-cited documents, chunk reuse, ingest duration by mode). Chat traces store the ids (never the text) of the documents an answer was grounded on in `meta.cited_document_ids`.
 
+### Chat guardrails (`GUARDRAILS_ENABLED`)
+
+| Key | Values | Default | Scope | Meaning |
+|---|---|---|---|---|
+| `GUARDRAILS_ENABLED` | bool | `true` | live (Admin > Settings > LLM) | Screens retrieved passages and the question for injected instructions (passages are neutralised in the prompt, the question is only flagged), strips hidden characters, and replaces answers that leak the system prompt, a credential-shaped string or a configured secret with a fixed safe reply (`guardrail` in the `/chat` response and the stream's `done` event, `meta.guardrails` in the trace). The hardened system prompt and the delimited context are always on. See [ADR-0009](adr/0009-chat-guardrails.md). |
+
 ### Output budget (`LLM_MAX_TOKENS`) and embedding usage
 
 | Key | Values | Default | Scope | Meaning |

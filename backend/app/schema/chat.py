@@ -64,3 +64,6 @@ class ChatResponse(BaseModel):
     sources: list[SourceOut]
     #: Query-cache verdict for this request: hit | miss | bypass | off (also in the ``X-Cache`` header).
     cache: str | None = None
+    #: Set when the output guard replaced the model's text with a fixed safe reply (why: ``system_prompt_leak``,
+    #: ``system_prompt_canary``, ``configured_secret``, ``secret_shaped_string`` or ``markdown_exfil``).
+    guardrail: str | None = None

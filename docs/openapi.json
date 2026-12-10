@@ -577,6 +577,17 @@
             ],
             "title": "Cache"
           },
+          "guardrail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guardrail"
+          },
           "sources": {
             "items": {
               "$ref": "#/components/schemas/SourceOut"

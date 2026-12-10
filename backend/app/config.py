@@ -384,6 +384,8 @@ class Settings(BaseSettings):
     default_llm_model: str = "nvidia/nemotron-3-ultra-550b-a55b:free"
     #: Output-token budget of one answer (reasoning models spend it thinking, so too small = empty answer).
     llm_max_tokens: int = 2048
+    #: Chat guardrails (ADR-0009): context/question screening and the answer leak check. The hardened prompt is always on.
+    guardrails_enabled: bool = True
     # ── LLM cost (ticket 32) ─────────────────────────────────────────────────
     #: USD per million tokens, used when the provider does not report a cost itself (OpenAI,
     #: Anthropic; OpenRouter reports it). Both must be set to price a call; unset = cost unknown.
