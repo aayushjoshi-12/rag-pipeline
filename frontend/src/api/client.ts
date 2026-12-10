@@ -4,6 +4,8 @@ import type {
   ApiKeyCreateInput,
   ChatRequest,
   ChatResponse,
+  Conversation,
+  ConversationDetail,
   ChatStreamEvent,
   Chunk,
   CacheStats,
@@ -256,6 +258,16 @@ export const api = {
     return request<UploadResponse>(`/documents/${id}`, { method: 'PUT', body: form })
   },
   chatStream,
+  listConversations: () => request<Conversation[]>('/conversations'),
+  createConversation: (title: string) =>
+    request<Conversation>('/conversations', { method: 'POST', body: JSON.stringify({ title }) }),
+  getConversation: (id: string) => request<ConversationDetail>(`/conversations/${id}`),
+  renameConversation: (id: string, title: string) =>
+    request<Conversation>(`/conversations/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ title }),
+    }),
+  deleteConversation: (id: string) => request<void>(`/conversations/${id}`, { method: 'DELETE' }),
   chat: (req: ChatRequest) =>
     request<ChatResponse>('/chat', { method: 'POST', body: JSON.stringify(req) }),
 }

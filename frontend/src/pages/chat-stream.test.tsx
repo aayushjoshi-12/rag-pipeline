@@ -9,7 +9,14 @@ import type { ChatStreamEvent } from '../types'
 
 vi.mock('../config', () => ({ POLL_MS: 10 }))
 vi.mock('../api/client', () => ({
-  api: { health: vi.fn(), listDocuments: vi.fn(), chat: vi.fn(), chatStream: vi.fn() },
+  api: {
+    health: vi.fn(),
+    listDocuments: vi.fn(),
+    listConversations: vi.fn(async () => []),
+    createConversation: vi.fn(async () => ({ id: 'c1', title: 'q' })),
+    chat: vi.fn(),
+    chatStream: vi.fn(),
+  },
   ApiError: class ApiError extends Error {},
 }))
 const m = vi.mocked(api)
@@ -78,7 +85,7 @@ describe('streaming chat', () => {
     renderAt('/chat')
     await ask()
     expect(m.chatStream).toHaveBeenCalledWith(
-      { question: 'How long is the battery?' },
+      { conversation_id: 'c1', question: 'How long is the battery?' },
       expect.any(Function),
       expect.any(AbortSignal),
     )
@@ -159,7 +166,10 @@ describe('streaming chat', () => {
     expect(
       within(section).getByRole('button', { name: /^Source 1: zephyr\.md, chunk 3/ }),
     ).toBeInTheDocument()
-    expect(m.chat).toHaveBeenCalledWith({ question: 'How long is the battery?' })
+    expect(m.chat).toHaveBeenCalledWith({
+      conversation_id: 'c1',
+      question: 'How long is the battery?',
+    })
   })
 
   it('falls back when the stream ends without any event', async () => {

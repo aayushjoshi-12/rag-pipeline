@@ -114,7 +114,8 @@ All routes except `/health` and `/auth/login|refresh` need a bearer token (or an
 | PUT | `/documents/{id}` | upload a new version; only changed chunks are re-embedded |
 | DELETE | `/documents/{id}` | removes the row, chunks, vectors and the stored file |
 | GET | `/jobs/{id}` | `pending → running → done \| failed` (+ error) |
-| POST | `/chat` | `{question, document_ids?, top_k?}` → `{answer, sources[]}` |
+| POST | `/chat` | `{question, document_ids?, top_k?, conversation_id?}` → `{answer, sources[]}` |
+| GET/POST/PATCH/DELETE | `/conversations`, `/conversations/{id}` | your saved chats: list, start, read, rename, delete (`chat:use`; [Conversations](#conversations)) |
 | POST | `/chat/stream` | same body; Server-Sent Events `sources`, `token`*, `done` / `error` ([docs/api.md](api.md)) |
 | GET | `/capabilities` | server version, enabled retrieval modes, limits and features (any valid credential, no secrets) |
 | GET/PATCH | `/settings`, `/settings/audit`, `/settings/reindex`, `/settings/test/{service}` | admin Settings window: runtime defaults, write-only secrets, audit log (`settings:read` to view, `settings:manage` to change; [ADR-0008](adr/0008-runtime-settings.md)) |
@@ -477,6 +478,7 @@ Pass the passages to your own LLM, or just use the ids: `include_text=false` ret
 
 Additive, with one nullability change:
 
+- `/chat` and `/chat/stream` accept `conversation_id` ([Conversations](#conversations)); `/chat` responses gained `saved` (`null` without one).
 - `POST /chat` responses gained `guardrail` (`null` normally; a reason string when the output guard replaced the answer, see [ADR-0009](adr/0009-chat-guardrails.md)).
 - Every `sources[]` item gained `rank` (1-based among hits, `null` for context chunks) and `context_for`
   (`{document_id, chunk_index}` of the hit a context chunk accompanies, `null` for hits).
@@ -487,6 +489,26 @@ Additive, with one nullability change:
 - `sources` stays one flat list in **prompt order** (citation `[n]` = position `n`): hits are in best-first
   order relative to each other, each context chunk sits next to its hit in reading order.
 
+
+## Conversations
+
+A conversation is a saved thread. Create one, then pass its id to `/chat` or `/chat/stream`:
+
+```bash
+CID=$(curl -s "$API/v1/conversations" -H "$AUTH" -H "$H" -d '{}' | jq -r .id)
+curl -s "$API/v1/chat" -H "$AUTH" -H "$H" -d "{\"question\":\"What is the late fee?\",\"conversation_id\":\"$CID\"}"
+curl -s "$API/v1/chat" -H "$AUTH" -H "$H" -d "{\"question\":\"And the grace period?\",\"conversation_id\":\"$CID\"}"
+curl -s "$API/v1/conversations/$CID" -H "$AUTH"     # every turn, with its sources
+```
+
+- **Privacy:** a conversation belongs to whoever created it, a user or one API key (a key never sees its owner's
+  chats, nor the other way round). Anything not yours is `404`, for admins too. With auth disabled all callers share one list.
+- **Saving:** a turn is stored only when its answer completes. A failed or cancelled request stores nothing.
+  `saved` (`/chat` response, stream `done` event) is `false` if the answer could not be stored.
+- **Title:** taken from `title` at creation, else from the first question. Renaming does not reorder the list.
+- **Follow-ups:** see [`CHAT_HISTORY_TURNS`](configuration.md#conversations-chat_history_turns).
+- **Retention:** conversations are kept until deleted. Stored sources include the passage text, so deleting a
+  document does **not** remove excerpts of it from existing conversations.
 
 ## Authentication for services (API keys)
 
@@ -638,7 +660,7 @@ client disconnects.
 |---|---|---|
 | `sources` | `{"sources": [SourceOut...], "cache": "hit\|miss\|bypass\|off"}` | First event, as soon as retrieval is done. `sources[]` has exactly the shape of `/chat` `sources` (citation `[n]` = position `n`). |
 | `token` | `{"text": "<delta>"}` | Append to the answer. A cache hit is replayed as ~32-character `token` events (no artificial delay); "no relevant documents" is also sent as `token`s. |
-| `done` | `{"answer", "usage": {"prompt_tokens", "completion_tokens"}, "cost_usd", "cache", "trace_id", "guardrail"?}` | `answer` is the final, trimmed text (prefer it over your concatenation). `usage` and `cost_usd` follow `/traces` semantics: `cost_usd` is `null` when unknown (never `0` for "unknown"); a cache hit reports `0`/`0`/`0.0`. `trace_id` is the `GET /traces/{id}` row. `guardrail` is present only when the output guard replaced the answer (reason string, see [ADR-0009](adr/0009-chat-guardrails.md)): `answer` is then the fixed safe reply even if `token` events already showed other text, so render `answer`. |
+| `done` | `{"answer", "usage": {"prompt_tokens", "completion_tokens"}, "cost_usd", "cache", "trace_id", "saved"?, "guardrail"?}` | `answer` is the final, trimmed text (prefer it over your concatenation). `usage` and `cost_usd` follow `/traces` semantics: `cost_usd` is `null` when unknown (never `0` for "unknown"); a cache hit reports `0`/`0`/`0.0`. `trace_id` is the `GET /traces/{id}` row. `guardrail` is present only when the output guard replaced the answer (reason string, see [ADR-0009](adr/0009-chat-guardrails.md)): `answer` is then the fixed safe reply even if `token` events already showed other text, so render `answer`. |
 | `error` | `{"status": 502\|503\|500, "detail", "trace_id"}` | The LLM failed after the stream opened (provider timeout/5xx/rate limit = `503`, rejected request = `502`, anything unexpected = `500` with a generic `detail`). Tokens already sent may be a partial answer: discard or label it. |
 
 ```

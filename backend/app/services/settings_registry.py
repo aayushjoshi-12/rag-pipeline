@@ -125,6 +125,11 @@ REGISTRY: dict[str, Spec] = {
         "Output-token budget of one answer (reasoning models spend it thinking).",
         unit="tokens",
     ),
+    "chat_history_turns": _s(
+        "LLM",
+        "Earlier question/answer pairs of a conversation sent with a follow-up (0 = none). A follow-up also costs one "
+        "small extra LLM call that rewrites it into a search query.",
+    ),
     "guardrails_enabled": _s(
         "LLM",
         "Chat guardrails: neutralise injected instructions in retrieved passages, flag them in the question, and "

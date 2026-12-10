@@ -43,6 +43,7 @@ FastAPI, Celery, Postgres/pgvector, ChromaDB and a React dashboard. Runs on a la
 
 **Security and admin**
 - JWT login, admin-defined roles and permissions checked on every request, and revocable API keys for services ([ADR-0007](docs/adr/0007-api-keys.md)).
+- Saved conversations per user, with follow-up questions that use the earlier turns ([ADR-0010](docs/adr/0010-chat-conversations.md)).
 - Chat guardrails: injected instructions in documents are neutralised, answers that leak the prompt or a credential are replaced ([ADR-0009](docs/adr/0009-chat-guardrails.md)).
 - Admin Settings window: change providers, models and tunables at runtime; provider keys are write-only and stored encrypted ([ADR-0008](docs/adr/0008-runtime-settings.md)).
 - Versioned `/v1` API with a committed OpenAPI contract and a test that fails on breaking changes ([ADR-0005](docs/adr/0005-api-versioning-and-contract.md)).

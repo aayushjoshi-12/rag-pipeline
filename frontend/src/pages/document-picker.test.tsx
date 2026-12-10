@@ -8,7 +8,14 @@ import { doc, renderAt, resetStore } from '../test/helpers'
 
 vi.mock('../config', () => ({ POLL_MS: 10 }))
 vi.mock('../api/client', () => ({
-  api: { health: vi.fn(), listDocuments: vi.fn(), chat: vi.fn(), chatStream: vi.fn() },
+  api: {
+    health: vi.fn(),
+    listDocuments: vi.fn(),
+    listConversations: vi.fn(async () => []),
+    createConversation: vi.fn(async () => ({ id: 'c1', title: 'q' })),
+    chat: vi.fn(),
+    chatStream: vi.fn(),
+  },
   ApiError: class ApiError extends Error {},
 }))
 const m = vi.mocked(api)
@@ -90,7 +97,11 @@ describe('document picker (combobox + listbox)', () => {
     await userEvent.type(screen.getByLabelText('Question'), 'q')
     await userEvent.click(screen.getByRole('button', { name: 'Ask' }))
     await waitFor(() =>
-      expect(m.chat).toHaveBeenCalledWith({ question: 'q', document_ids: [id(5), id(6), id(7)] }),
+      expect(m.chat).toHaveBeenCalledWith({
+        conversation_id: 'c1',
+        question: 'q',
+        document_ids: [id(5), id(6), id(7)],
+      }),
     )
   })
 

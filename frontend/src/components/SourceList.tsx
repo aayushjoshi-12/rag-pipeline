@@ -62,7 +62,9 @@ function SourceRow({
   flash,
   canOpen,
   onJump,
+  idPrefix,
 }: {
+  idPrefix: string
   item: NumberedSource
   all: NumberedSource[]
   hits: number
@@ -93,7 +95,7 @@ function SourceRow({
     : undefined
   return (
     <li
-      id={`src-${n}`}
+      id={`${idPrefix}src-${n}`}
       tabIndex={-1}
       className={`src-row${context ? ' is-context' : ''}${flash ? ' is-flash' : ''}`}
     >
@@ -216,7 +218,10 @@ export function SourceList({
   flash,
   canOpen,
   onJump,
+  idPrefix = '',
 }: {
+  /** Keeps row ids unique when several answers are on screen. */
+  idPrefix?: string
   sources: Source[]
   re: RegExp | null
   flash: number | null
@@ -251,6 +256,7 @@ export function SourceList({
                 flash={flash === item.n}
                 canOpen={canOpen}
                 onJump={onJump}
+                idPrefix={idPrefix}
               />
             ))}
           </ul>

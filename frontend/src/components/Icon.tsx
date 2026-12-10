@@ -72,6 +72,8 @@ const PATHS: Record<string, ReactNode> = {
   ),
   spinner: <path d="M12 3a9 9 0 1 0 9 9" />,
   arrowLeft: <path d="M19 12H5m0 0 6-6m-6 6 6 6" />,
+  edit: <path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" />,
+  plus: <path d="M12 5v14M5 12h14" />,
   trash: <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />,
   refresh: <path d="M20 11a8 8 0 0 0-14.5-3.5M4 4v4h4M4 13a8 8 0 0 0 14.5 3.5M20 20v-4h-4" />,
   inbox: (

@@ -17,6 +17,8 @@ vi.mock('../api/client', () => ({
     getJob: vi.fn(),
     upload: vi.fn(),
     replace: vi.fn(),
+    listConversations: vi.fn(async () => []),
+    createConversation: vi.fn(async () => ({ id: 'c1', title: 'q' })),
     chat: vi.fn(),
     chatStream: vi.fn(),
   },

@@ -18,6 +18,8 @@ class ChatRequest(BaseModel):
 
     question: str = Field(min_length=1, max_length=4000)
     document_ids: list[uuid.UUID] | None = None
+    #: Continue (and save to) one of your conversations: see ``/conversations``. Omit for a one-off question.
+    conversation_id: uuid.UUID | None = None
     top_k: int | None = Field(default=None, ge=1, le=50)
     #: Override RETRIEVAL_NEIGHBORS for this request (chunks of context around each hit).
     neighbors: int | None = Field(default=None, ge=0, le=5)
@@ -67,3 +69,5 @@ class ChatResponse(BaseModel):
     #: Set when the output guard replaced the model's text with a fixed safe reply (why: ``system_prompt_leak``,
     #: ``system_prompt_canary``, ``configured_secret``, ``secret_shaped_string`` or ``markdown_exfil``).
     guardrail: str | None = None
+    #: With ``conversation_id``: whether this turn was stored. ``null`` without one.
+    saved: bool | None = None

@@ -60,6 +60,8 @@ export type RetrievalFusion = 'rrf' | 'weighted'
 
 export interface ChatRequest {
   question: string
+  /** Continue (and save to) one of your conversations. */
+  conversation_id?: string
   document_ids?: string[]
   top_k?: number
   /** Per-request override: context chunks around each hit (0-5); omit to use the server default. */
@@ -96,6 +98,27 @@ export interface Source {
 export interface ChatResponse {
   answer: string
   sources: Source[]
+  /** With `conversation_id`: false when the turn could not be stored. */
+  saved?: boolean | null
+}
+
+export interface Conversation {
+  id: string
+  title: string
+  created_at: string
+  updated_at: string
+}
+
+export interface ConversationMessage {
+  role: 'user' | 'assistant'
+  content: string
+  sources: Source[]
+  trace_id: string | null
+  created_at: string
+}
+
+export interface ConversationDetail extends Conversation {
+  messages: ConversationMessage[]
 }
 
 /** Final event of `POST /chat/stream`. */
@@ -105,6 +128,7 @@ export interface ChatDone {
   cost_usd: number | null
   cache: string
   trace_id: string | null
+  saved?: boolean
 }
 
 export type ChatStreamEvent =

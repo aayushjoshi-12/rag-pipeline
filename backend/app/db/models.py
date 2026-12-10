@@ -260,3 +260,41 @@ class SettingsAudit(Base):
     new_value: Mapped[object | None] = mapped_column(JSON, nullable=True)
     secret: Mapped[bool] = mapped_column(Boolean, default=False)
     detail: Mapped[dict[str, object] | None] = mapped_column(JSON, nullable=True)
+
+
+class Conversation(Base):
+    """A chat thread (migration 0011). Owned by exactly the principal that created it: a user, or one of
+    their API keys (``api_key_id``); both NULL only with auth disabled."""
+
+    __tablename__ = "conversations"
+    __table_args__ = (Index("ix_conversations_user_updated", "user_id", "updated_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_new_uuid)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=True
+    )
+    api_key_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("api_keys.id", ondelete="CASCADE"), nullable=True
+    )
+    title: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now(), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), default=utcnow)
+
+
+class Message(Base):
+    """One side of a turn. A question and its answer are written together, so a thread never ends half-way."""
+
+    __tablename__ = "messages"
+    __table_args__ = (UniqueConstraint("conversation_id", "position"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_new_uuid)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("conversations.id", ondelete="CASCADE")
+    )
+    position: Mapped[int] = mapped_column()
+    role: Mapped[str] = mapped_column(String(16))  # "user" | "assistant"
+    content: Mapped[str] = mapped_column(Text)
+    #: Assistant messages: the passages the answer cites, as returned to the client.
+    sources: Mapped[list[dict[str, object]] | None] = mapped_column(JSON, nullable=True)
+    trace_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now(), default=utcnow)

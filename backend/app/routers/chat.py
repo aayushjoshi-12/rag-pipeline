@@ -16,6 +16,7 @@ from app.config import Settings
 from app.observability import log_context
 from app.routers._request import RequestTrace, llm_http_error, retrieve_for_request
 from app.routers.auth_deps import Principal, require
+from app.routers.conversations import owned_or_404, owner_of
 from app.routers.deps import (
     get_embedder_dep,
     get_llm_dep,
@@ -24,12 +25,20 @@ from app.routers.deps import (
     get_store,
 )
 from app.schema.chat import ChatRequest, ChatResponse, ChunkRef, SourceOut
-from app.services import observability
+from app.services import conversations, observability
 from app.services.auth.permissions import Permission
+from app.services.condense import Condensed, condense
 from app.services.embeddings import Embedder
 from app.services.guardrails import Guard, secret_values
 from app.services.llm import LLM, LLMError, LLMRequestError
-from app.services.qa import SYSTEM_PROMPT, Answer, answer_question, prepare_stream, stream_answer
+from app.services.qa import (
+    SYSTEM_PROMPT,
+    Answer,
+    Turn,
+    answer_question,
+    prepare_stream,
+    stream_answer,
+)
 from app.services.retriever import ChunkResult
 from app.services.vectorstore import VectorStore
 
@@ -50,6 +59,68 @@ def _guard_meta(guard: Guard | None) -> dict[str, Any]:
     return {"guardrails": found} if found else {}
 
 
+async def _follow_up(
+    req: ChatRequest,
+    session: AsyncSession,
+    cfg: Settings,
+    principal: Principal,
+    llm: LLM | None,
+) -> tuple[list[Turn], Condensed | None]:
+    """The earlier turns of the request's conversation (404 if it is not the caller's) and, when there are any,
+    the follow-up rewritten as a standalone retrieval query."""
+    if req.conversation_id is None:
+        return [], None
+    await owned_or_404(session, req.conversation_id, principal)
+    history = await conversations.recent_turns(session, req.conversation_id, cfg.chat_history_turns)
+    if not history or llm is None:
+        return history, None
+    with observability.span("chat.condense", turns=len(history)):
+        return history, await condense(req.question, history, llm)
+
+
+def _add_condense_usage(rt: RequestTrace, extra: Condensed | None, *, answered: bool) -> None:
+    """The trace totals cover both LLM calls. An unknown cost stays unknown (never a partial sum), unless the
+    answer made no call at all."""
+    if extra is None:
+        return
+    if extra.prompt_tokens is not None:
+        rt.prompt = (rt.prompt or 0) + extra.prompt_tokens
+    if extra.completion_tokens is not None:
+        rt.completion = (rt.completion or 0) + extra.completion_tokens
+    if not answered:
+        rt.cost = extra.cost_usd
+    elif rt.cost is not None and extra.cost_usd is not None:
+        rt.cost += extra.cost_usd
+    else:
+        rt.cost = None
+
+
+def _condense_meta(extra: Condensed | None) -> dict[str, Any]:
+    return {"condense": extra.trace_meta()} if extra is not None else {}
+
+
+async def _save_turn(
+    req: ChatRequest,
+    session: AsyncSession,
+    principal: Principal,
+    answer: str,
+    sources: list[SourceOut],
+    trace_id: uuid.UUID | None,
+) -> bool | None:
+    """Store a finished turn (``None``: the request has no conversation)."""
+    if req.conversation_id is None:
+        return None
+    return await conversations.append_turn(
+        session,
+        req.conversation_id,
+        owner_of(principal),
+        question=req.question,
+        answer=answer,
+        sources=[s.model_dump(mode="json") for s in sources],
+        trace_id=trace_id,
+    )
+
+
 @router.post("/chat", response_model=ChatResponse, summary="Ask a question (retrieval-augmented answer with sources)")
 async def chat(
     req: ChatRequest,
@@ -67,15 +138,17 @@ async def chat(
     )
     neighbors = cfg.retrieval_neighbors if req.neighbors is None else req.neighbors
     guard = _guard(cfg)
+    history, extra = await _follow_up(req, session, cfg, principal, llm)
+    trace_id: uuid.UUID | None = None
     try:
-        out = await _chat(req, rt, neighbors, session, embedder, store, llm, guard)
+        out = await _chat(req, rt, neighbors, session, embedder, store, llm, guard, history, extra)
         response.headers.update(rt.call.header("answer"))
-        return out
     except Exception as exc:
         rt.fail(exc)
+        _add_condense_usage(rt, extra, answered=rt.prompt is not None)
         raise
     finally:
-        await rt.record(
+        trace_id = await rt.record(
             session,
             cfg,
             principal,
@@ -87,9 +160,11 @@ async def chat(
                 document_ids=req.document_ids,
                 layer="answer",
                 lead={"cited_document_ids": rt.cited},
-                mid=_guard_meta(guard),
+                mid={**_condense_meta(extra), **_guard_meta(guard)},
             ),
         )
+    out.saved = await _save_turn(req, session, principal, out.answer, out.sources, trace_id)
+    return out
 
 
 async def _chat(
@@ -101,6 +176,8 @@ async def _chat(
     store: VectorStore,
     llm: LLM | None,
     guard: Guard | None,
+    history: list[Turn],
+    extra: Condensed | None,
 ) -> ChatResponse:
     with (
         log_context(chat_id=uuid.uuid4().hex, question_chars=len(req.question)),
@@ -114,7 +191,7 @@ async def _chat(
     ):
         retrieval = await retrieve_for_request(
             rt,
-            req.question,
+            extra.query if extra else req.question,
             neighbors=neighbors,
             document_ids=req.document_ids,
             embedder=embedder,
@@ -127,7 +204,7 @@ async def _chat(
         try:
             with observability.span("chat.answer", sources=len(chunks)):
                 result = await answer_question(
-                    req.question, chunks, llm, cache=rt.call, guard=guard
+                    req.question, chunks, llm, cache=rt.call, guard=guard, history=history
                 )
         except LLMError as exc:
             rt.keep_usage(exc)
@@ -138,6 +215,7 @@ async def _chat(
             raise llm_http_error(exc) from exc
 
         rt.succeed(result)
+        _add_condense_usage(rt, extra, answered=bool(chunks))
         root.update(
             output=observability.maybe_content(result.answer),
             metadata={"sources": len(result.sources)},
@@ -203,6 +281,7 @@ async def chat_stream(
     neighbors = cfg.retrieval_neighbors if req.neighbors is None else req.neighbors
     call = rt.call
     guard = _guard(cfg)
+    history, extra = await _follow_up(req, session, cfg, principal, llm)
 
     async def record() -> uuid.UUID | None:
         return await rt.record(
@@ -221,6 +300,7 @@ async def chat_stream(
                     "streamed": True,
                     "ttft_ms": rt.ttft_ms,
                     **({"cancelled": True} if rt.cancelled else {}),
+                    **_condense_meta(extra),
                     **_guard_meta(guard),
                 },
             ),
@@ -235,7 +315,7 @@ async def chat_stream(
         ):
             retrieval = await retrieve_for_request(
                 rt,
-                req.question,
+                extra.query if extra else req.question,
                 neighbors=neighbors,
                 document_ids=req.document_ids,
                 embedder=embedder,
@@ -244,16 +324,23 @@ async def chat_stream(
                 span_prefix="chat",
             )
             prep = await prepare_stream(
-                req.question, retrieval.passages, llm, cache=call, guard=guard
+                req.question,
+                retrieval.passages,
+                llm,
+                cache=call,
+                guard=guard,
+                history=history,
             )
     except LLMError as exc:
         logger.warning("llm_unavailable", error=str(exc))
         err = llm_http_error(exc)
         rt.fail(err)
+        _add_condense_usage(rt, extra, answered=False)
         await record()
         raise err from exc
     except Exception as exc:
         rt.fail(exc)
+        _add_condense_usage(rt, extra, answered=False)
         await record()
         raise
 
@@ -289,6 +376,7 @@ async def chat_stream(
                     code, detail = 500, "internal error while streaming the answer"
                 rt.keep_usage(exc)
                 rt.fail(exc)
+                _add_condense_usage(rt, extra, answered=True)
                 recorded = True
                 trace_id = await record()
                 yield sse(
@@ -302,8 +390,10 @@ async def chat_stream(
                 return
             assert result is not None
             rt.succeed(result)
+            _add_condense_usage(rt, extra, answered=bool(sources))
             recorded = True
             trace_id = await record()
+            saved = await _save_turn(req, session, principal, result.answer, sources, trace_id)
             logger.info("chat_streamed", sources=len(sources), ttft_ms=rt.ttft_ms)
             yield sse(
                 "done",
@@ -316,6 +406,7 @@ async def chat_stream(
                     "cost_usd": result.cost_usd,
                     "cache": call.result("answer"),
                     "trace_id": str(trace_id) if trace_id else None,
+                    **({"saved": saved} if saved is not None else {}),
                     **({"guardrail": result.guardrail} if result.guardrail else {}),
                 },
             )
@@ -323,6 +414,7 @@ async def chat_stream(
             # the client went away: aiter_stream closes the upstream call, nothing was cached
             rt.error = "client_disconnected"
             rt.cancelled = True
+            _add_condense_usage(rt, extra, answered=False)
             raise
         finally:
             if not recorded:

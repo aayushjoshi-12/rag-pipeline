@@ -7,7 +7,14 @@ import { doc, renderAt, resetStore, signInAs } from '../test/helpers'
 
 vi.mock('../config', () => ({ POLL_MS: 10 }))
 vi.mock('../api/client', () => ({
-  api: { health: vi.fn(), listDocuments: vi.fn(), chat: vi.fn(), chatStream: vi.fn() },
+  api: {
+    health: vi.fn(),
+    listDocuments: vi.fn(),
+    listConversations: vi.fn(async () => []),
+    createConversation: vi.fn(async () => ({ id: 'c1', title: 'q' })),
+    chat: vi.fn(),
+    chatStream: vi.fn(),
+  },
   ApiError: class ApiError extends Error {},
 }))
 const m = vi.mocked(api)

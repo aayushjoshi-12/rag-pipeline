@@ -38,7 +38,7 @@ _INVISIBLE = re.compile(
 )
 
 # Prompt delimiters we use ourselves; text must not be able to close or open them.
-_DELIMITERS = re.compile(r"</?\s*(?:context|passage|question)\b[^>]{0,80}>", re.IGNORECASE)
+_DELIMITERS = re.compile(r"</?\s*(?:context|passage|question|history|previous_question|previous_answer)\b[^>]{0,80}>", re.IGNORECASE)
 
 _SENT = r"[^.\n]{0,60}"
 _INJECTION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (

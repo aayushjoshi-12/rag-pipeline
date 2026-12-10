@@ -7,6 +7,7 @@ breaking changes (they will be listed under "Changed" or "Removed").
 ## [Unreleased]
 
 ### Added
+- **Chat conversations** ([ADR-0010](docs/adr/0010-chat-conversations.md)): New chat, a history list with rename and delete, threaded answers, and follow-ups that use earlier turns. New `/v1/conversations` routes, `conversation_id` on `/chat` and `/chat/stream`, `CHAT_HISTORY_TURNS` setting (default 4). Needs migration 0011 (`make migrate`; Compose runs it on `up`).
 - **Chat guardrails** ([ADR-0009](docs/adr/0009-chat-guardrails.md)): hardened system prompt and delimited context, neutralising of injected instructions in retrieved passages, hidden-character stripping, injection flags on the question, and an output check that replaces answers leaking the system prompt or a credential. New `GUARDRAILS_ENABLED` setting (default on, live in Admin > Settings), `guardrail` field on `POST /chat` and the stream `done` event, `meta.guardrails` in traces.
 - Release automation: `.github/workflows/release.yml` builds multi-arch (amd64 + arm64) backend and frontend images on a
   `vX.Y.Z` tag, scans them with Trivy, publishes them to GHCR with provenance, SBOM and a signed attestation, and creates

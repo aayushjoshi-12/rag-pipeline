@@ -388,6 +388,12 @@ Each chat trace stores `cost_usd` (USD). **Unknown is `NULL`, never 0**: the das
 |---|---|---|---|---|
 | `GUARDRAILS_ENABLED` | bool | `true` | live (Admin > Settings > LLM) | Screens retrieved passages and the question for injected instructions (passages are neutralised in the prompt, the question is only flagged), strips hidden characters, and replaces answers that leak the system prompt, a credential-shaped string or a configured secret with a fixed safe reply (`guardrail` in the `/chat` response and the stream's `done` event, `meta.guardrails` in the trace). The hardened system prompt and the delimited context are always on. See [ADR-0009](adr/0009-chat-guardrails.md). |
 
+### Conversations (`CHAT_HISTORY_TURNS`)
+
+| Key | Values | Default | Scope | Meaning |
+|---|---|---|---|---|
+| `CHAT_HISTORY_TURNS` | int 0-20 | `4` | live (Admin > Settings > LLM) | How many earlier question/answer pairs go with a follow-up in a conversation. When there are any, one extra LLM call rewrites the follow-up into a standalone search query (`meta.condense` in the trace; trace tokens and cost cover both calls). `0` makes every question stand alone; turns are still saved. See [ADR-0010](adr/0010-chat-conversations.md). |
+
 ### Output budget (`LLM_MAX_TOKENS`) and embedding usage
 
 | Key | Values | Default | Scope | Meaning |

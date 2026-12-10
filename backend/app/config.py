@@ -386,6 +386,8 @@ class Settings(BaseSettings):
     llm_max_tokens: int = 2048
     #: Chat guardrails (ADR-0009): context/question screening and the answer leak check. The hardened prompt is always on.
     guardrails_enabled: bool = True
+    #: Earlier question/answer pairs sent with a follow-up in a conversation (0 = each question stands alone).
+    chat_history_turns: int = 4
     # ── LLM cost (ticket 32) ─────────────────────────────────────────────────
     #: USD per million tokens, used when the provider does not report a cost itself (OpenAI,
     #: Anthropic; OpenRouter reports it). Both must be set to price a call; unset = cost unknown.
@@ -497,6 +499,8 @@ class Settings(BaseSettings):
             raise SettingsError(
                 "Set both llm_price_input_per_mtok and llm_price_output_per_mtok, or neither."
             )
+        if not 0 <= self.chat_history_turns <= 20:
+            raise SettingsError("chat_history_turns must be between 0 and 20.")
         if not 1 <= self.llm_max_tokens <= 200_000:
             raise SettingsError("llm_max_tokens must be between 1 and 200000.")
         if self.embedding_price_per_mtok is not None and self.embedding_price_per_mtok < 0:

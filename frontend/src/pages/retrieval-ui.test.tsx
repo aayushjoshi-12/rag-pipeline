@@ -8,7 +8,14 @@ import { chatSource, renderAt, resetApp, signInAs } from '../test/helpers'
 
 vi.mock('../config', () => ({ POLL_MS: 10 }))
 vi.mock('../api/client', () => ({
-  api: { health: vi.fn(), listDocuments: vi.fn(), chat: vi.fn(), chatStream: vi.fn() },
+  api: {
+    health: vi.fn(),
+    listDocuments: vi.fn(),
+    listConversations: vi.fn(async () => []),
+    createConversation: vi.fn(async () => ({ id: 'c1', title: 'q' })),
+    chat: vi.fn(),
+    chatStream: vi.fn(),
+  },
   ApiError: class ApiError extends Error {},
 }))
 const m = vi.mocked(api)
@@ -29,7 +36,9 @@ describe('retrieval options in the composer', () => {
   it('sends neither mode nor fusion when left on Server default', async () => {
     renderAt('/chat')
     await ask()
-    await waitFor(() => expect(m.chat).toHaveBeenCalledWith({ question: 'q' }))
+    await waitFor(() =>
+      expect(m.chat).toHaveBeenCalledWith({ conversation_id: 'c1', question: 'q' }),
+    )
   })
 
   it('sends only the overridden mode', async () => {
@@ -37,7 +46,13 @@ describe('retrieval options in the composer', () => {
     await openOptions()
     await userEvent.selectOptions(screen.getByLabelText('Retrieval mode'), 'keyword')
     await ask()
-    await waitFor(() => expect(m.chat).toHaveBeenCalledWith({ question: 'q', mode: 'keyword' }))
+    await waitFor(() =>
+      expect(m.chat).toHaveBeenCalledWith({
+        conversation_id: 'c1',
+        question: 'q',
+        mode: 'keyword',
+      }),
+    )
   })
 
   it('shows Fusion only for hybrid and sends it', async () => {
@@ -52,7 +67,12 @@ describe('retrieval options in the composer', () => {
     await userEvent.selectOptions(screen.getByLabelText('Fusion'), 'weighted')
     await ask()
     await waitFor(() =>
-      expect(m.chat).toHaveBeenCalledWith({ question: 'q', mode: 'hybrid', fusion: 'weighted' }),
+      expect(m.chat).toHaveBeenCalledWith({
+        conversation_id: 'c1',
+        question: 'q',
+        mode: 'hybrid',
+        fusion: 'weighted',
+      }),
     )
   })
 
@@ -65,7 +85,12 @@ describe('retrieval options in the composer', () => {
     expect(screen.getByTestId('retrieval-summary')).toHaveTextContent('top 8 · ±0 neighbours')
     await ask()
     await waitFor(() =>
-      expect(m.chat).toHaveBeenCalledWith({ question: 'q', top_k: 8, neighbors: 0 }),
+      expect(m.chat).toHaveBeenCalledWith({
+        conversation_id: 'c1',
+        question: 'q',
+        top_k: 8,
+        neighbors: 0,
+      }),
     )
   })
 
@@ -124,7 +149,12 @@ describe('retrieval options in the composer', () => {
     expect(screen.getByTestId('retrieval-summary')).toHaveTextContent('Hybrid · RRF')
     await ask()
     await waitFor(() =>
-      expect(m.chat).toHaveBeenCalledWith({ question: 'q', mode: 'hybrid', fusion: 'rrf' }),
+      expect(m.chat).toHaveBeenCalledWith({
+        conversation_id: 'c1',
+        question: 'q',
+        mode: 'hybrid',
+        fusion: 'rrf',
+      }),
     )
   })
 
@@ -139,7 +169,13 @@ describe('retrieval options in the composer', () => {
     await openOptions()
     await userEvent.selectOptions(screen.getByLabelText('Retrieval mode'), 'keyword')
     await ask()
-    await waitFor(() => expect(m.chat).toHaveBeenCalledWith({ question: 'q', mode: 'keyword' }))
+    await waitFor(() =>
+      expect(m.chat).toHaveBeenCalledWith({
+        conversation_id: 'c1',
+        question: 'q',
+        mode: 'keyword',
+      }),
+    )
     vi.restoreAllMocks()
   })
 

@@ -92,6 +92,7 @@ Documents may contain sensitive content. Raw uploads live only under `data/` / `
 │   │   │   ├── health.py        # GET /health — probes DB, Redis, Chroma, worker (unversioned)
 │   │   │   ├── documents.py     # upload/list/get/delete documents, kick ingestion
 │   │   │   ├── chat.py          # POST /chat, POST /chat/stream (SSE) — RAG query
+│   │   │   ├── conversations.py # saved chat threads: list/create/read/rename/delete
 │   │   │   ├── search.py        # POST /search — ranked passages, no LLM
 │   │   │   ├── auth.py, api_keys.py, auth_deps.py  # login/RBAC, machine API keys, permission deps
 │   │   │   ├── traces.py        # traces, usage, insights, credits
@@ -154,7 +155,7 @@ Documents may contain sensitive content. Raw uploads live only under `data/` / `
 │       └── README.md
 ├── scripts/                     # bench_cache.py (cache benchmark), verify_api_docs.py (runs docs/api.md examples)
 ├── docs/                        # index in docs/README.md
-│   ├── adr/                     # 0001 stack · 0002 parsing · 0003 chunking · 0004 cache · 0005 /v1 contract · 0006 SSE · 0007 API keys · 0008 runtime settings · 0009 chat guardrails
+│   ├── adr/                     # 0001 stack · 0002 parsing · 0003 chunking · 0004 cache · 0005 /v1 contract · 0006 SSE · 0007 API keys · 0008 runtime settings · 0009 chat guardrails · 0010 chat conversations
 │   ├── api.md  configuration.md  architecture.md  performance.md  kubernetes-local.md  design/
 │   └── openapi.json             # committed API contract (generated: make openapi); openapi-breaking-ack.json = approved breaks
 ├── data/                        # gitignored; runtime uploads/store
@@ -253,5 +254,6 @@ path.
 | API versioning, error envelope, OpenAPI contract | `docs/adr/0005-api-versioning-and-contract.md` + `docs/api.md` |
 | Streaming chat / API keys | `docs/adr/0006-chat-streaming-sse.md`, `docs/adr/0007-api-keys.md` |
 | Runtime (admin UI) settings | `docs/adr/0008-runtime-settings.md` |
+| Conversations and follow-ups | `docs/adr/0010-chat-conversations.md` + `backend/app/services/conversations.py` |
 | Prompt-injection / leak guardrails | `docs/adr/0009-chat-guardrails.md` + `backend/app/services/guardrails.py` |
 | Every setting and its default | `docs/configuration.md` |

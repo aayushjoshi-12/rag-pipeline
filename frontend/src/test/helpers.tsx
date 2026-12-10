@@ -60,6 +60,10 @@ export function resetStore() {
     loading: false,
     error: null,
     chat: { question: '', response: null, pending: false, error: null },
+    history: [],
+    conversationId: null,
+    conversations: [],
+    conversationError: null,
   })
 }
 

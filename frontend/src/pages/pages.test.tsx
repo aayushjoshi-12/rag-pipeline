@@ -15,6 +15,8 @@ vi.mock('../api/client', () => ({
     getJob: vi.fn(),
     upload: vi.fn(),
     replace: vi.fn(),
+    listConversations: vi.fn(async () => []),
+    createConversation: vi.fn(async () => ({ id: 'c1', title: 'q' })),
     chat: vi.fn(),
     chatStream: vi.fn(),
   },
@@ -207,7 +209,10 @@ describe('Chat page', () => {
       within(section).getByRole('button', { name: /^Source 1: zephyr\.md, chunk 3/ }),
     ).toBeInTheDocument()
     expect(within(section).getByRole('region', { name: 'zephyr.md' })).toBeInTheDocument()
-    expect(m.chat).toHaveBeenCalledWith({ question: 'How long is the battery?' })
+    expect(m.chat).toHaveBeenCalledWith({
+      conversation_id: 'c1',
+      question: 'How long is the battery?',
+    })
   })
 
   it('sends document_ids when documents are selected', async () => {
@@ -223,7 +228,11 @@ describe('Chat page', () => {
     await userEvent.type(screen.getByLabelText('Question'), 'q')
     await userEvent.click(screen.getByRole('button', { name: 'Ask' }))
     await waitFor(() =>
-      expect(m.chat).toHaveBeenCalledWith({ question: 'q', document_ids: [doc().id] }),
+      expect(m.chat).toHaveBeenCalledWith({
+        conversation_id: 'c1',
+        question: 'q',
+        document_ids: [doc().id],
+      }),
     )
   })
 
