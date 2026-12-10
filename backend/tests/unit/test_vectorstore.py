@@ -196,3 +196,110 @@ def test_get_vector_store_pgvector_builds_the_pg_store_and_verifies(monkeypatch:
     assert calls == ["built", "verified", "built"]
     vs.get_vector_store(settings=cfg, verify=False)
     vs._verified.clear()
+
+
+# ── batching: Chroma rejects a call with more records than its max_batch_size ──────────────────────────────
+
+
+class BatchLimitedCollection(FakeCollection):
+    def __init__(self, limit: int) -> None:
+        super().__init__()
+        self.limit = limit
+        self.update_calls: list[dict[str, Any]] = []
+
+    def _check(self, ids: list[str]) -> None:
+        if len(ids) > self.limit:
+            raise ValueError(f"Batch size {len(ids)} exceeds maximum batch size {self.limit}")
+
+    def upsert(self, **kwargs: Any) -> None:
+        self._check(kwargs["ids"])
+        super().upsert(**kwargs)
+
+    def delete(self, **kwargs: Any) -> None:
+        if "ids" in kwargs:
+            self._check(kwargs["ids"])
+        super().delete(**kwargs)
+
+    def update(self, **kwargs: Any) -> None:
+        self._check(kwargs["ids"])
+        self.update_calls.append(kwargs)
+
+
+class BatchLimitedClient(FakeClient):
+    def __init__(self, limit: int | Exception) -> None:
+        super().__init__(tmp_path=None)
+        self.limit = limit
+        self.batch_size_calls = 0
+
+    def get_max_batch_size(self) -> int:
+        self.batch_size_calls += 1
+        if isinstance(self.limit, Exception):
+            raise self.limit
+        return self.limit
+
+    def get_or_create_collection(self, name: str, configuration: Any = None) -> FakeCollection:
+        limit = self.limit if isinstance(self.limit, int) and self.limit > 0 else vs._CHROMA_FALLBACK_BATCH
+        self.collections.setdefault(name, BatchLimitedCollection(limit))
+        return self.collections[name]
+
+
+def _limited_store(monkeypatch: pytest.MonkeyPatch, limit: int | Exception) -> tuple[vs.ChromaStore, BatchLimitedClient]:
+    client = BatchLimitedClient(limit)
+    monkeypatch.setattr("chromadb.HttpClient", lambda **kwargs: client)
+    return vs.ChromaStore(host="localhost", port=8001), client
+
+
+def test_add_chunks_splits_upserts_at_the_server_max_batch_size(monkeypatch: pytest.MonkeyPatch) -> None:
+    store, client = _limited_store(monkeypatch, 4)
+    chunks = [{"text": f"t{i}"} for i in range(10)]
+    embeddings = [[float(i), 0.0] for i in range(10)]
+
+    store.add_chunks("doc", chunks, embeddings)
+
+    calls = client.collections["documents"].upsert_calls
+    assert [len(c["ids"]) for c in calls] == [4, 4, 2]
+    ids = [i for c in calls for i in c["ids"]]
+    assert ids == [f"doc_{i}" for i in range(10)]
+    # every slice keeps ids, texts, vectors and metadata aligned
+    for c in calls:
+        assert len(c["documents"]) == len(c["embeddings"]) == len(c["metadatas"]) == len(c["ids"])
+        for cid, text, emb, meta in zip(c["ids"], c["documents"], c["embeddings"], c["metadatas"], strict=True):
+            n = int(cid.split("_")[1])
+            assert (text, emb[0], meta["index"]) == (f"t{n}", float(n), n)
+
+
+def test_delete_ids_and_update_metadata_are_batched(monkeypatch: pytest.MonkeyPatch) -> None:
+    store, client = _limited_store(monkeypatch, 3)
+    ids = [f"id{i}" for i in range(7)]
+
+    store.delete_ids(ids)
+    store.update_metadata(ids, [{"n": i} for i in range(7)])
+
+    col = client.collections["documents"]
+    assert isinstance(col, BatchLimitedCollection)
+    assert [c["ids"] for c in col.delete_calls] == [ids[0:3], ids[3:6], ids[6:7]]
+    assert [len(c["ids"]) for c in col.update_calls] == [3, 3, 1]
+    assert [m["n"] for c in col.update_calls for m in c["metadatas"]] == list(range(7))
+
+
+def test_empty_writes_make_no_calls(monkeypatch: pytest.MonkeyPatch) -> None:
+    store, client = _limited_store(monkeypatch, 3)
+    store.add_chunks("doc", [], [])
+    store.delete_ids([])
+    store.update_metadata([], [])
+    col = client.collections["documents"]
+    assert col.upsert_calls == [] and col.delete_calls == []
+
+
+@pytest.mark.parametrize("limit", [-1, 0, RuntimeError("pre-flight failed")])
+def test_max_batch_size_falls_back_when_the_server_does_not_report_one(
+    monkeypatch: pytest.MonkeyPatch, limit: int | Exception
+) -> None:
+    store, _ = _limited_store(monkeypatch, limit)
+    assert store._max_batch == vs._CHROMA_FALLBACK_BATCH
+
+
+def test_max_batch_size_is_asked_once_per_server(monkeypatch: pytest.MonkeyPatch) -> None:
+    _, client = _limited_store(monkeypatch, 4)
+    vs.ChromaStore(host="localhost", port=8001)
+    assert client.batch_size_calls == 1

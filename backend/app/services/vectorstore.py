@@ -220,6 +220,30 @@ def _chroma_client(host: str, port: int) -> Any:
         return client
 
 
+#: Used when the server does not report ``max_batch_size`` (older servers, or the pre-flight call fails).
+_CHROMA_FALLBACK_BATCH = 5000
+_chroma_batch_sizes: dict[tuple[str, int], int] = {}
+
+
+def _chroma_max_batch(client: Any, host: str, port: int) -> int:
+    """The server's per-call record limit (``max_batch_size`` pre-flight check; 5461 on a default server).
+    A single upsert above it is rejected, so large documents (10k+ chunks) failed after parse + embed."""
+    size = _chroma_batch_sizes.get((host, port))
+    if size is None:
+        try:
+            size = int(client.get_max_batch_size())
+        except Exception:  # any failure here just means "use the safe default"
+            size = -1
+        if size <= 0:
+            size = _CHROMA_FALLBACK_BATCH
+        _chroma_batch_sizes[(host, port)] = size
+    return size
+
+
+def _slices(n: int, size: int) -> list[slice]:
+    return [slice(i, i + size) for i in range(0, n, size)]
+
+
 class ChromaStore:
     """ChromaDB vector-store adapter (server mode via ``chromadb.HttpClient``).
 
@@ -242,6 +266,7 @@ class ChromaStore:
         self._port = port or cfg0.chroma_port
         self.settings = vector_settings or resolve_vector_settings(cfg0, "chroma")
         self._client = _chroma_client(self._host, self._port)
+        self._max_batch = _chroma_max_batch(self._client, self._host, self._port)
         self._collection = self._client.get_or_create_collection(
             name=collection_name or cfg0.chroma_collection, configuration=cast(Any, self._configuration())
         )
@@ -267,14 +292,16 @@ class ChromaStore:
         if not rows:
             return
         try:
-            self._collection.upsert(
-                ids=[r[0] for r in rows],
-                documents=[r[1] for r in rows],
-                # chromadb's stubs expect numpy arrays / Sequence[float]; list[list[float]] is
-                # accepted at runtime and converted internally.
-                embeddings=cast(Any, embeddings),
-                metadatas=cast(Any, [r[2] for r in rows]),
-            )
+            for part in _slices(len(rows), self._max_batch):
+                chunk_rows = rows[part]
+                self._collection.upsert(
+                    ids=[r[0] for r in chunk_rows],
+                    documents=[r[1] for r in chunk_rows],
+                    # chromadb's stubs expect numpy arrays / Sequence[float]; list[list[float]] is
+                    # accepted at runtime and converted internally.
+                    embeddings=cast(Any, embeddings[part]),
+                    metadatas=cast(Any, [r[2] for r in chunk_rows]),
+                )
         except Exception as exc:
             if "dimension" in str(exc).lower():
                 raise VectorStoreMismatchError([f"embedding dimension differs from the stored vectors ({exc})"]) from exc
@@ -330,14 +357,14 @@ class ChromaStore:
         self._collection.delete(where={"doc_id": doc_id})
 
     def delete_ids(self, ids: list[str]) -> None:
-        if ids:
-            self._collection.delete(ids=ids)
+        for part in _slices(len(ids), self._max_batch):
+            self._collection.delete(ids=ids[part])
 
     def update_metadata(self, ids: list[str], metadatas: list[dict[str, Any]]) -> None:
         if len(ids) != len(metadatas):
             raise ValueError("ids and metadatas must have equal length.")
-        if ids:
-            self._collection.update(ids=ids, metadatas=cast(Any, metadatas))
+        for part in _slices(len(ids), self._max_batch):
+            self._collection.update(ids=ids[part], metadatas=cast(Any, metadatas[part]))
 
     #: ``reindex_all`` may rewrite this store in place (upsert + delete stale ids) while ``verify()`` is clean.
     #: Chroma keeps the HNSW index of a deleted collection in server memory (~17 MiB per 2768 x 1024 reindex).

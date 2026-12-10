@@ -30,6 +30,11 @@ breaking changes (they will be listed under "Changed" or "Removed").
 - `ci.yml` is callable from other workflows and its third-party actions are pinned to commit SHAs.
 - `.dockerignore` files also exclude `.env*`, `.git`, `data`, `tmp`, `__pycache__`, `.DS_Store` from build contexts.
 
+### Fixed
+- **Large documents no longer fail ingestion on Chroma.** A document with more chunks than the Chroma server accepts in one
+  call (`max_batch_size`, 5461 on a default server) failed after parse and embed with `Batch size N exceeds maximum batch size`.
+  Chroma upserts, deletes by id and metadata updates are now split at the size the server reports.
+
 ## [0.1.0] - 2026-11-16 (first tagged release)
 
 First public version. What is in it, as exercised by the project's own tests and smoke runs (see the status table in the

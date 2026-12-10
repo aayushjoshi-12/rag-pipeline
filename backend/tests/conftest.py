@@ -212,12 +212,14 @@ def s3_settings(bucket: str, **kw: Any) -> Settings:
 
 @pytest.fixture(autouse=True)
 def _fresh_chroma_clients() -> Iterator[None]:
-    """The process-wide Chroma client cache must not carry a client (or a test's fake) across tests."""
+    """The process-wide Chroma client (and batch-size) caches must not carry a client (or a test's fake) across tests."""
     from app.services import vectorstore
 
     vectorstore._chroma_clients.clear()
+    vectorstore._chroma_batch_sizes.clear()
     yield
     vectorstore._chroma_clients.clear()
+    vectorstore._chroma_batch_sizes.clear()
 
 
 _chroma_probe: list[str | None] = []  # [] = not probed yet; [None] = reachable; [reason] = unreachable
